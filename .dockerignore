@@ -1,0 +1,12 @@
+node_modules
+.git
+.env
+.env.*
+!.env.example
+bin
+tmp
+logs
+*.log
+.DS_Store
+coverage
+test
