@@ -47,7 +47,7 @@ npm run check
 npm start
 ```
 
-Open **`http://localhost:3000/`** for the temporary Watch client, or hit **`http://localhost:3000/api/watch/feed`** directly.
+Open **`http://localhost:5010/`** for the temporary Watch client, or hit **`http://localhost:5010/api/watch/feed`** directly.
 
 ---
 
@@ -77,7 +77,7 @@ const app = express();
 
 app.use('/api/watch', createWatchRouter({ express }));
 
-app.listen(3000);
+app.listen(5010);
 ```
 
 Or pass custom `authMiddleware` and `getRateLimiter`:
@@ -121,7 +121,7 @@ All endpoints below are relative to `WATCH_MOUNT_PATH` (default `/api/watch`).
 
 | Variable | Default | Description |
 | --- | --- | --- |
-| `PORT` | `3000` | HTTP listen port |
+| `PORT` | `5010` | HTTP listen port |
 | `HOST` | `0.0.0.0` | HTTP bind host |
 | `WATCH_MOUNT_PATH` | `/api/watch` | Mount path for the Watch router |
 | `WATCH_API_KEY` | *(empty)* | Optional API key (`x-api-key`, `Bearer`, or `?api_key=`) |
@@ -152,7 +152,7 @@ Or build directly:
 
 ```bash
 docker build -t tglsc-yt-api .
-docker run -d -p 3000:3000 --name tglsc-yt-api tglsc-yt-api
+docker run -d -p 5010:5010 --name tglsc-yt-api tglsc-yt-api
 ```
 
 ---
