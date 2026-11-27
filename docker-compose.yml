@@ -1,0 +1,14 @@
+services:
+  tglsc-yt-api:
+    build: .
+    ports:
+      - "${PORT:-3000}:3000"
+    environment:
+      PORT: "3000"
+      HOST: "0.0.0.0"
+      WATCH_MOUNT_PATH: ${WATCH_MOUNT_PATH:-/api/watch}
+      WATCH_API_KEY: ${WATCH_API_KEY:-}
+      WATCH_DISCOVERY_QUERY: ${WATCH_DISCOVERY_QUERY:-gaming highlights}
+      WATCH_PLAYBACK_RESOLVER: ${WATCH_PLAYBACK_RESOLVER:-auto}
+      WATCH_YTDLP_PROXY: ${WATCH_YTDLP_PROXY:-}
+    restart: unless-stopped

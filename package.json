@@ -1,0 +1,48 @@
+{
+  "name": "tglsc-yt-api",
+  "version": "1.0.0",
+  "description": "Self-hosted YouTube Watch API and adaptive DASH/MP4 streaming proxy powered by youtubei.js and yt-dlp, with a built-in temporary Watch web UI.",
+  "main": "src/watchRouter.js",
+  "exports": {
+    ".": "./src/watchRouter.js",
+    "./server": "./src/server.js",
+    "./rate-limiter": "./src/rateLimiter.js",
+    "./auth": "./src/auth.js"
+  },
+  "engines": {
+    "node": ">=20.0.0",
+    "npm": ">=9.0.0"
+  },
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "node --watch src/server.js",
+    "test": "node --test test/*.test.js",
+    "check": "node scripts/doctor.js",
+    "setup:yt-dlp": "bash scripts/install-yt-dlp.sh"
+  },
+  "keywords": [
+    "youtube",
+    "youtubei",
+    "yt-dlp",
+    "dash",
+    "dashjs",
+    "express",
+    "streaming",
+    "proxy",
+    "api"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/tglsc/tglsc-yt-api.git"
+  },
+  "homepage": "https://github.com/tglsc/tglsc-yt-api#readme",
+  "bugs": {
+    "url": "https://github.com/tglsc/tglsc-yt-api/issues"
+  },
+  "license": "MIT",
+  "dependencies": {
+    "dashjs": "^5.3.0",
+    "express": "^5.3.0",
+    "youtubei.js": "^18.3.0"
+  }
+}
