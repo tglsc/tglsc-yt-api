@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en">
+<head>
+ <meta charset="utf-8">
+ <meta name="viewport" content="width=device-width, initial-scale=1">
+ <title>tglsc-yt-api</title>
+ <link rel="stylesheet" href="/styles.css?v=3">
+</head>
+<body>
+ <header class="bar">
+  <button id="brand-btn" class="brand" type="button">tglsc-yt-api</button>
+  <form id="search-form" class="search" autocomplete="off">
+   <input id="search-input" type="search" placeholder="Search or paste YouTube URL / ID..." aria-label="Search or paste YouTube URL or ID" maxlength="200">
+   <button type="submit">Go</button>
+  </form>
+  <nav class="nav">
+   <button id="home-btn" type="button">Home</button>
+   <button id="api-key-btn" class="hidden" type="button">Key</button>
+   <button id="health-btn" type="button" title="API Status">...</button>
+  </nav>
+ </header>
+
+ <main class="wrap">
+  <div id="banner-area" class="banner hidden" role="status"></div>
+
+  <section id="feed-view">
+   <h1 id="feed-heading" class="heading">Feed</h1>
+   <div id="feed-grid" class="grid"></div>
+   <div id="feed-footer" class="more hidden">
+    <button id="feed-more-btn" type="button">Load more</button>
+   </div>
+  </section>
+
+  <section id="watch-view" class="watch hidden">
+   <div class="main-col">
+    <div class="player-box">
+     <video id="video-player" controls playsinline crossorigin="anonymous"></video>
+     <div id="player-overlay" class="overlay hidden">Loading...</div>
+    </div>
+
+    <div class="controls-row">
+     <span id="stream-mode" class="mono dim"></span>
+     <div class="controls-right">
+      <label class="ctrl">Quality <select id="quality-select" disabled><option value="auto">Auto</option></select></label>
+      <label class="ctrl">Captions <select id="caption-select" disabled><option value="-1">Off</option></select></label>
+      <button id="copy-link-btn" type="button">Copy URL</button>
+     </div>
+    </div>
+
+    <h1 id="video-title" class="vtitle"></h1>
+    <div id="video-meta" class="vmeta dim"></div>
+
+    <div class="desc-box">
+     <div id="video-description" class="desc collapsed"></div>
+     <button id="desc-toggle-btn" class="text-btn hidden" type="button">More</button>
+    </div>
+
+    <div class="tabs">
+     <button class="tab active" type="button" data-tab="comments">Comments <span id="comments-count" class="dim"></span></button>
+     <button class="tab" type="button" data-tab="chapters">Chapters <span id="chapters-count" class="dim"></span></button>
+     <button class="tab" type="button" data-tab="transcript">Transcript</button>
+    </div>
+
+    <div id="tab-comments" class="tab-body">
+     <div class="row-between">
+      <span id="comments-total" class="dim"></span>
+      <div class="sort">
+       <button id="sort-top-btn" class="text-btn active" type="button">Top</button>
+       <button id="sort-new-btn" class="text-btn" type="button">Newest</button>
+      </div>
+     </div>
+     <div id="comments-list" class="stack"></div>
+     <div id="comments-more-wrap" class="more hidden">
+      <button id="comments-more-btn" type="button">Load more</button>
+     </div>
+    </div>
+
+    <div id="tab-chapters" class="tab-body hidden">
+     <div id="chapters-list" class="stack"></div>
+    </div>
+
+    <div id="tab-transcript" class="tab-body hidden">
+     <div class="row-between">
+      <input id="transcript-filter" type="search" placeholder="Filter transcript...">
+      <button id="transcript-load-btn" type="button">Reload</button>
+     </div>
+     <div id="transcript-list" class="stack"></div>
+    </div>
+   </div>
+
+   <aside class="side-col">
+    <div class="row-between side-head">
+     <span>Up Next</span>
+     <button id="back-to-feed-btn" class="text-btn" type="button">Feed</button>
+    </div>
+    <div id="related-list" class="stack"></div>
+    <div id="related-more-wrap" class="more hidden">
+     <button id="related-more-btn" type="button">Load more</button>
+    </div>
+   </aside>
+  </section>
+ </main>
+
+ <dialog id="health-dialog" class="dialog">
+  <div class="dialog-box">
+   <div class="row-between">
+    <strong>/healthz</strong>
+    <button id="close-health-btn" type="button">Close</button>
+   </div>
+   <pre id="health-body" class="mono"></pre>
+  </div>
+ </dialog>
+
+ <dialog id="apikey-dialog" class="dialog">
+  <form id="apikey-form" class="dialog-box">
+   <div class="row-between">
+    <strong>WATCH_API_KEY</strong>
+    <button id="close-apikey-btn" type="button">Close</button>
+   </div>
+   <input id="apikey-input" type="password" placeholder="API key">
+   <div class="dialog-actions">
+    <button id="clear-apikey-btn" type="button">Clear</button>
+    <button type="submit">Save</button>
+   </div>
+  </form>
+ </dialog>
+
+ <script src="/app.js?v=3"></script>
+</body>
+</html>
