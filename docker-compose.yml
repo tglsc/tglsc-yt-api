@@ -2,9 +2,9 @@ services:
   tglsc-yt-api:
     build: .
     ports:
-      - "${PORT:-3000}:3000"
+      - "${PORT:-5010}:5010"
     environment:
-      PORT: "3000"
+      PORT: "5010"
       HOST: "0.0.0.0"
       WATCH_MOUNT_PATH: ${WATCH_MOUNT_PATH:-/api/watch}
       WATCH_API_KEY: ${WATCH_API_KEY:-}
