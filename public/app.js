@@ -23,9 +23,10 @@
  const feedFooter = el('feed-footer');
  const feedMoreBtn = el('feed-more-btn');
  const bannerArea = el('banner-area');
- const videoEl = el('video-player');
- const playerOverlay = el('player-overlay');
- const streamMode = el('stream-mode');
+ let videoEl = el('video-player');
+ let playerOverlay = el('player-overlay');
+ let streamMode = el('stream-mode');
+ const watchElements = { video: videoEl, overlay: playerOverlay, mode: streamMode };
  const qualitySelect = el('quality-select');
  const captionSelect = el('caption-select');
 
@@ -99,11 +100,24 @@
    : `${m}:${String(rem).padStart(2, '0')}`;
  }
 
+ // Makes the small "Short" label shown on a thumbnail
+ function createShortBadge() {
+  const badge = document.createElement('span');
+  badge.className = 'badge';
+  badge.textContent = 'Short';
+  return badge;
+ }
+
+ // Opens a card in the Shorts player when it is a Short, or in the normal watch page otherwise
+ function openCard(v) {
+  return v.type === 'short' ? openShorts(v.id, v) : openVideo(v.id);
+ }
+
  function createVideoCard(v) {
   const btn = document.createElement('button');
   btn.type = 'button';
   btn.className = 'card';
-  btn.addEventListener('click', () => openVideo(v.id));
+  btn.addEventListener('click', () => openCard(v));
 
   const thumb = document.createElement('div');
   thumb.className = 'thumb';
@@ -120,12 +134,14 @@
    thumb.appendChild(dur);
   }
 
+  if (v.type === 'short') thumb.appendChild(createShortBadge());
+
   const title = document.createElement('div');
   title.className = 'card-title';
   title.textContent = v.title || v.id;
   const sub = document.createElement('div');
   sub.className = 'card-sub';
-  sub.textContent = [v.creator, v.published].filter(Boolean).join(' · ');
+  sub.textContent = [v.creator, v.views, v.published].filter(Boolean).join(' · ');
 
   btn.append(thumb, title, sub);
   return btn;
@@ -141,6 +157,7 @@
  }
 
  async function loadFeed() {
+  leaveShorts();
   document.title = 'tglsc-yt-api';
   showBanner('');
   destroyPlayer();
@@ -163,7 +180,8 @@
 
  async function runSearch(query) {
   const directId = extractVideoId(query);
-  if (directId) return openVideo(directId);
+  if (directId) return /\/shorts\//.test(query) ? openShorts(directId) : openVideo(directId);
+  leaveShorts();
   showBanner('');
   destroyPlayer();
   feedView.classList.remove('hidden');
@@ -408,7 +426,7 @@
    const btn = document.createElement('button');
    btn.type = 'button';
    btn.className = 'rel-card';
-   btn.addEventListener('click', () => openVideo(v.id));
+   btn.addEventListener('click', () => openCard(v));
 
    const wrap = document.createElement('div');
    wrap.className = 'thumb rel-thumb';
@@ -423,6 +441,8 @@
     dur.textContent = v.duration;
     wrap.appendChild(dur);
    }
+
+   if (v.type === 'short') wrap.appendChild(createShortBadge());
 
    const info = document.createElement('div');
    info.style.minWidth = '0';
@@ -557,6 +577,7 @@
 
  async function openVideo(id) {
   if (!/^[\w-]{11}$/.test(id)) return showBanner('Invalid YouTube video ID.');
+  leaveShorts();
   showBanner('');
   state.currentVideoId = id;
   state.loadedTranscriptFor = null;
@@ -774,6 +795,231 @@
   }
  });
 
+ // ---------- Shorts ----------
+
+ const shortsView = el('shorts-view');
+ const shortsElements = { video: el('shorts-video'), overlay: el('shorts-overlay'), mode: el('shorts-mode') };
+ const shorts = { items: [], index: 0, next: null, loading: false, finished: false, sourceId: null, session: 0, nav: 0 };
+ const SHORTS_PREFETCH = 1;
+
+ // Switches which video element and overlay the player code uses
+ function useElements(target) {
+  videoEl = target.video;
+  playerOverlay = target.overlay;
+  streamMode = target.mode;
+ }
+
+ // Leaves the Shorts page and gives the player back to the watch page
+ function leaveShorts() {
+  if (!state.inShorts) return;
+  shorts.session++;
+  shorts.nav++;
+  destroyPlayer();
+  useElements(watchElements);
+  shortsView.classList.add('hidden');
+  state.inShorts = false;
+ }
+
+ // Shows a message over the Shorts player
+ function showShortsMessage(text) {
+  playerOverlay.textContent = text;
+  playerOverlay.classList.remove('hidden');
+ }
+
+ // Adds Shorts to the list, skipping ones already in it
+ function addShorts(videos) {
+  const known = new Set(shorts.items.map(s => s.id));
+  for (const v of videos) {
+   if (known.has(v.id)) continue;
+   known.add(v.id);
+   shorts.items.push(v);
+  }
+ }
+
+ // Loads the next batch of Shorts from the endless feed
+ async function loadMoreShorts() {
+  if (shorts.loading || shorts.finished) return;
+  shorts.loading = true;
+  const session = shorts.session;
+  try {
+   let path = shorts.sourceId ? `/shorts/${shorts.sourceId}/next` : '/shorts';
+   if (shorts.next) path = '/pages/' + encodeURIComponent(shorts.next);
+   const data = await apiJson(path);
+   if (session !== shorts.session) return;
+   addShorts(data.videos || []);
+   shorts.next = data.next;
+   shorts.finished = !data.next;
+  } catch (err) {
+   if (session === shorts.session && !shorts.items.length) showShortsMessage(err.message);
+  } finally {
+   if (session === shorts.session) shorts.loading = false;
+  }
+ }
+
+ // Starts playing the Short, muted when the browser blocks sound until the user clicks
+ function startShortsPlayback() {
+  const play = () => videoEl.play().catch(() => {
+   videoEl.muted = true;
+   el('shorts-hint').textContent = 'Muted - press M to unmute';
+   videoEl.play().catch(() => {});
+  });
+  if (videoEl.readyState >= 2) play();
+  else videoEl.addEventListener('loadeddata', play, { once: true });
+ }
+
+ // Shows the Short at an index: resolves its stream, plays it, and warms up the next one
+ async function showShort(index) {
+  if (index < 0 || index >= shorts.items.length) return;
+  const item = shorts.items[index];
+  const nav = ++shorts.nav;
+  shorts.index = index;
+  el('shorts-title').textContent = item.title || item.id;
+  el('shorts-creator').textContent = item.creator || '';
+  history.replaceState(null, '', '?s=' + encodeURIComponent(item.id));
+  destroyPlayer();
+  showShortsMessage('Loading...');
+  try {
+   const pb = await apiJson(`/videos/${item.id}/playback`);
+   if (nav !== shorts.nav) return;
+   if (!item.title) el('shorts-title').textContent = pb.title || item.id;
+   if (!item.creator) el('shorts-creator').textContent = pb.creator || '';
+   state.playback = pb;
+   await playWithPlayback(pb, 'auto', 0);
+   if (nav !== shorts.nav) return;
+   startShortsPlayback();
+  } catch (err) {
+   if (nav === shorts.nav) showShortsMessage(err.message);
+   return;
+  }
+  for (let i = 1; i <= SHORTS_PREFETCH; i++) {
+   const upcoming = shorts.items[index + i];
+   if (upcoming) apiJson(`/videos/${upcoming.id}/playback`).catch(() => {});
+  }
+  if (shorts.items.length - index <= 3) loadMoreShorts();
+ }
+
+ // Opens the Shorts player on a given Short (seed has its title and creator), or on the endless Shorts feed when no id is given
+ async function openShorts(startId, seed) {
+  if (startId && !/^[\w-]{11}$/.test(startId)) return showBanner('Invalid YouTube video ID.');
+  showBanner('');
+  destroyPlayer();
+  if (!state.inShorts) useElements(shortsElements);
+  state.inShorts = true;
+  feedView.classList.add('hidden');
+  watchView.classList.add('hidden');
+  shortsView.classList.remove('hidden');
+  document.title = 'Shorts — tglsc-yt-api';
+  window.scrollTo(0, 0);
+
+  shorts.session++;
+  shorts.nav++;
+  Object.assign(shorts, { items: [], index: 0, next: null, loading: false, finished: false, sourceId: startId || null });
+
+  if (startId) {
+   shorts.items.push({ id: startId, title: seed?.title || '', creator: seed?.creator || '' });
+   showShort(0);
+   loadMoreShorts();
+   return;
+  }
+
+  history.replaceState(null, '', '?s=feed');
+  showShortsMessage('Loading Shorts...');
+  await loadMoreShorts();
+  if (!state.inShorts) return;
+  if (shorts.items.length) showShort(0);
+  else showShortsMessage('No Shorts found.');
+ }
+
+ // Moves to the next Short, loading more first when the list has run out
+ async function nextShort() {
+  if (shorts.index + 1 >= shorts.items.length) await loadMoreShorts();
+  showShort(shorts.index + 1);
+ }
+
+ // Moves to the previous Short
+ function previousShort() {
+  showShort(shorts.index - 1);
+ }
+
+ // Plays or pauses the Short
+ function toggleShortsPlayback() {
+  if (shortsElements.video.paused) shortsElements.video.play().catch(() => {});
+  else shortsElements.video.pause();
+ }
+
+ // Mutes or unmutes the Short
+ function toggleShortsMute() {
+  const video = shortsElements.video;
+  video.muted = !video.muted;
+  el('shorts-mute-btn').textContent = video.muted ? 'Muted' : 'Vol';
+  el('shorts-hint').textContent = '';
+ }
+
+ el('shorts-btn').addEventListener('click', () => openShorts());
+ el('shorts-next-btn').addEventListener('click', nextShort);
+ el('shorts-prev-btn').addEventListener('click', previousShort);
+ el('shorts-mute-btn').addEventListener('click', toggleShortsMute);
+ el('shorts-back-btn').addEventListener('click', loadFeed);
+ shortsElements.video.addEventListener('click', toggleShortsPlayback);
+
+ // Updates the thin progress bar while a Short plays
+ shortsElements.video.addEventListener('timeupdate', () => {
+  const video = shortsElements.video;
+  if (video.duration) el('shorts-progress-fill').style.width = `${(video.currentTime / video.duration) * 100}%`;
+ });
+
+ // Seeks when the progress bar is clicked
+ el('shorts-progress').addEventListener('click', e => {
+  const video = shortsElements.video;
+  const bounds = e.currentTarget.getBoundingClientRect();
+  if (video.duration) video.currentTime = ((e.clientX - bounds.left) / bounds.width) * video.duration;
+ });
+
+ // Mouse wheel moves between Shorts (a short pause keeps one scroll to one Short)
+ let shortsWheelLocked = false;
+ shortsView.addEventListener('wheel', e => {
+  if (shortsWheelLocked || Math.abs(e.deltaY) < 20) return;
+  e.preventDefault();
+  shortsWheelLocked = true;
+  setTimeout(() => { shortsWheelLocked = false; }, 700);
+  if (e.deltaY > 0) nextShort();
+  else previousShort();
+ }, { passive: false });
+
+ // Swiping up or down moves between Shorts on touch screens
+ let shortsTouchStartY = null;
+ shortsView.addEventListener('touchstart', e => { shortsTouchStartY = e.touches[0].clientY; }, { passive: true });
+ shortsView.addEventListener('touchend', e => {
+  if (shortsTouchStartY === null) return;
+  const distance = e.changedTouches[0].clientY - shortsTouchStartY;
+  shortsTouchStartY = null;
+  if (Math.abs(distance) < 60) return;
+  if (distance < 0) nextShort();
+  else previousShort();
+ }, { passive: true });
+
+ // Keyboard shortcuts while the Shorts player is open
+ document.addEventListener('keydown', e => {
+  if (!state.inShorts || e.ctrlKey || e.metaKey || e.altKey) return;
+  const tag = document.activeElement?.tagName;
+  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+  const actions = {
+   arrowdown: nextShort,
+   j: nextShort,
+   arrowup: previousShort,
+   k: previousShort,
+   ' ': toggleShortsPlayback,
+   m: toggleShortsMute,
+   f: () => (document.fullscreenElement ? document.exitFullscreen() : shortsElements.video.parentElement.requestFullscreen()),
+   escape: loadFeed
+  };
+  const action = actions[e.key.toLowerCase()];
+  if (action) {
+   e.preventDefault();
+   action();
+  }
+ });
+
  async function init() {
   try {
    const cfg = await fetch('/config.json').then(r => r.json());
@@ -783,8 +1029,12 @@
   } catch {}
 
   checkHealth(false);
-  const v = new URLSearchParams(location.search).get('v');
+  const params = new URLSearchParams(location.search);
+  const v = params.get('v');
+  const s = params.get('s');
   if (v && /^[\w-]{11}$/.test(v)) openVideo(v);
+  else if (s === 'feed') openShorts();
+  else if (s && /^[\w-]{11}$/.test(s)) openShorts(s);
   else loadFeed();
  }
 

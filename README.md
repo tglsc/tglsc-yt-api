@@ -9,6 +9,7 @@ Self-hosted YouTube Watch API and adaptive MPEG-DASH / progressive MP4 streaming
 - **Dual-engine playback resolution:** Uses `yt-dlp` (with `--remote-components ejs:github`, Node.js EJS runtime, and a client retry ladder) as primary stream extractor, with automatic `youtubei.js` fallback (`ANDROID_VR`, `TV_EMBEDDED`, `ANDROID`, `IOS`).
 - **On-demand MPEG-DASH MPD generation:** Probes `googlevideo.com` `sidx` atom boundaries (`bytes=0-16383`) across redirects to build clean ISO-BMFF on-demand `.mpd` manifests paired with `dashjs` (`/engine.js`).
 - **Same-origin streaming proxy:** Relays range requests (`206 Partial Content`), `HEAD` probes, progressive MP4 fallbacks, and `.vtt` subtitles through your server with per-client slot caps and idle timeouts.
+- **YouTube Shorts:** Endless Shorts feed, Shorts-only search, "what to play next" lookups, and a vertical Shorts player in the web client (scroll, swipe or arrow keys to move between Shorts).
 - **Discovery, metadata & community endpoints:** Home feed, search, continuation pagination, video details, clickable chapters, synced transcripts, and nested comment replies.
 - **Built-in Temporary Watch Web Page (`/`):** Minimal `#000` web client with search / URL paste, DASH adaptive + MP4 fallback switching, captions, chapters, transcript search/sync, comments + replies, and `/healthz` status inspector.
 - **Drop-in Express middleware or standalone server:** Use `npm start` out of the box or `app.use('/api/watch', createWatchRouter({ express }))` inside any existing Express 4/5 app.
@@ -104,6 +105,9 @@ All endpoints below are relative to `WATCH_MOUNT_PATH` (default `/api/watch`).
 | --- | --- |
 | `GET /feed` | Home/discovery video feed + pagination cursor `next` |
 | `GET /search?q=...` | Search YouTube videos (`1–160` chars) + cursor `next` |
+| `GET /shorts` | Endless Shorts feed (from the home feed, or a `#shorts` search) + cursor `next` |
+| `GET /shorts/search?q=...` | Search Shorts only (`1–160` chars) + cursor `next` |
+| `GET /shorts/:id/next` | Shorts to play after this one: YouTube's suggestions first, then related Shorts + cursor `next` |
 | `GET /videos/:id` | Video metadata, creator info, chapters, tags, and `related` videos |
 | `GET /videos/:id/playback` | Playback manifest URL (`dash`), adaptive `qualities`, progressive `sources`, and `captions` |
 | `GET /videos/:id/manifest.mpd` | Dynamically generated MPEG-DASH MPD (`?prefer=` and `?lock=` supported) |
@@ -114,6 +118,18 @@ All endpoints below are relative to `WATCH_MOUNT_PATH` (default `/api/watch`).
 | `GET /pages/:key` | Resolves paginated `next` / `replies` cursors (5-minute TTL, scoped to client) |
 | `GET /engine.js` | Serves the bundled `dashjs` UMD player script |
 | `GET /healthz` *(root)* | Server readiness JSON (`node`, `yt-dlp` version, `dashjs`, `youtubei.js`) |
+
+### Video cards
+
+Every video in `/feed`, `/search`, `/shorts`, and `related` lists has `id`, `type` (`video` or `short`), `title`, `thumbnail`, `creator`, `avatar`, `published`, `duration`, `seconds`, and `views`.
+
+### Shorts
+
+Shorts play through the same `/videos/:id/playback`, `/manifest.mpd`, and `/stream` routes as every other video. The `next` cursor in `/shorts`, `/shorts/search`, and `/shorts/:id/next` is resolved with `GET /pages/:key`, so the feed never runs out until YouTube stops returning a continuation. Videos of a minute or less count as Shorts in Shorts searches.
+
+### Passing your own youtubei.js client
+
+`createWatchRouter({ express, client })` uses the given `Innertube` instance instead of creating one. This is mainly useful for tests.
 
 ---
 
@@ -176,7 +192,7 @@ tglsc-yt-api/
 │   └── doctor.js           # Environment diagnostic CLI (`npm run check`)
 ├── examples/
 │   └── mount-in-express.js # Drop-in integration example
-├── test/                   # Native node:test unit & HTTP integration tests
+├── test/                   # Native node:test unit & HTTP integration tests (shorts.test.js needs no network)
 ├── Dockerfile
 ├── docker-compose.yml
 ├── .env.example

@@ -1,6 +1,6 @@
 {
   "name": "tglsc-yt-api",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Self-hosted YouTube Watch API and adaptive DASH/MP4 streaming proxy powered by youtubei.js and yt-dlp, with a built-in temporary Watch web UI.",
   "main": "src/watchRouter.js",
   "exports": {

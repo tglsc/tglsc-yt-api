@@ -4,7 +4,7 @@
  <meta charset="utf-8">
  <meta name="viewport" content="width=device-width, initial-scale=1">
  <title>tglsc-yt-api</title>
- <link rel="stylesheet" href="/styles.css?v=3">
+ <link rel="stylesheet" href="/styles.css?v=4">
 </head>
 <body>
  <header class="bar">
@@ -15,6 +15,7 @@
   </form>
   <nav class="nav">
    <button id="home-btn" type="button">Home</button>
+   <button id="shorts-btn" type="button">Shorts</button>
    <button id="api-key-btn" class="hidden" type="button">Key</button>
    <button id="health-btn" type="button" title="API Status">...</button>
   </nav>
@@ -28,6 +29,26 @@
    <div id="feed-grid" class="grid"></div>
    <div id="feed-footer" class="more hidden">
     <button id="feed-more-btn" type="button">Load more</button>
+   </div>
+  </section>
+
+  <section id="shorts-view" class="shorts hidden">
+   <div class="shorts-stage">
+    <video id="shorts-video" playsinline loop crossorigin="anonymous"></video>
+    <div id="shorts-overlay" class="overlay hidden">Loading...</div>
+    <div class="shorts-info">
+     <div id="shorts-title" class="shorts-title"></div>
+     <div id="shorts-creator" class="shorts-creator dim"></div>
+     <div id="shorts-hint" class="shorts-hint dim"></div>
+    </div>
+    <div id="shorts-progress" class="shorts-progress"><div id="shorts-progress-fill"></div></div>
+    <span id="shorts-mode" class="hidden"></span>
+   </div>
+   <div class="shorts-buttons">
+    <button id="shorts-prev-btn" type="button" aria-label="Previous Short">Prev</button>
+    <button id="shorts-next-btn" type="button" aria-label="Next Short">Next</button>
+    <button id="shorts-mute-btn" type="button" aria-label="Mute">Vol</button>
+    <button id="shorts-back-btn" type="button">Feed</button>
    </div>
   </section>
 
@@ -125,6 +146,6 @@
   </form>
  </dialog>
 
- <script src="/app.js?v=3"></script>
+ <script src="/app.js?v=4"></script>
 </body>
 </html>
