@@ -15,22 +15,35 @@ const author = a => ({
  channel: a?.id || ''
 });
 
+// Tells whether a YouTube node is a Short
+const isShortNode = n => n?.content_type === 'SHORT' || /Reel|Shorts/i.test(String(n?.type || ''));
+
+// Finds the video id of a Short node (Shorts shelves use different fields than normal videos)
+const shortNodeId = n => n.on_tap_endpoint?.payload?.videoId
+ || n.inline_player_data?.payload?.videoId
+ || (/Reel/i.test(String(n.type || '')) && n.id)
+ || '';
+
 function cards(nodes) {
  const seen = new Set(), out = [];
  for (const n of nodes || []) {
-  const id = n.video_id || (['VIDEO', 'SHORT'].includes(n.content_type) && n.content_id);
+  const short = isShortNode(n);
+  const id = n.video_id || (['VIDEO', 'SHORT'].includes(n.content_type) && n.content_id) || (short && shortNodeId(n));
   if (!valid(id) || seen.has(id)) continue;
   seen.add(id);
   const rows = n.metadata?.metadata?.metadata_rows || [];
   const parts = rows.flatMap(r => (r.metadata_parts || []).map(p => text(p.text)));
   out.push({
    id,
-   title: text(n.title) || text(n.metadata?.title),
-   thumbnail: photo(n.thumbnails) || photo(n.content_image?.image),
+   type: short ? 'short' : 'video',
+   title: text(n.title) || text(n.metadata?.title) || text(n.overlay_metadata?.primary_text),
+   thumbnail: photo(n.thumbnails) || photo(n.thumbnail) || photo(n.content_image?.image),
    creator: n.author?.name || parts[0] || '',
    avatar: photo(n.author?.thumbnails) || photo(n.metadata?.image?.avatar?.image),
    published: text(n.published) || parts.find(x => /ago$/i.test(x)) || '',
-   duration: n.is_live ? 'LIVE' : text(n.duration) || text(n.length_text)
+   duration: n.is_live ? 'LIVE' : text(n.duration) || text(n.length_text),
+   seconds: Number(n.duration?.seconds) || 0,
+   views: text(n.short_view_count) || text(n.overlay_metadata?.secondary_text)
   });
  }
  return out;
@@ -60,7 +73,7 @@ module.exports = function createWatchRouter(options = {}) {
  let client;
  let parserConfigured = false;
 
- const yt = () => client ||= import('youtubei.js').then(({ Innertube, Parser }) => {
+ const yt = () => options.client ? Promise.resolve(options.client) : client ||= import('youtubei.js').then(({ Innertube, Parser }) => {
   if (!parserConfigured && typeof Parser?.setParserErrorHandler === 'function') {
    parserConfigured = true;
    Parser.setParserErrorHandler(err => {
@@ -148,6 +161,39 @@ module.exports = function createWatchRouter(options = {}) {
    videos: cards(i.watch_next_feed),
    next: i.wn_has_continuation ? save(req, async () => related(req, await i.getWatchNextContinuation())) : null
   };
+ }
+
+ // Collects the video nodes of a feed or search page, including the ones inside Shorts shelves
+ function pageNodes(p) {
+  const nodes = [...(p.videos || []), ...(p.results || []), ...(p.shelves || []).flatMap(s => s.items || s.contents || [])];
+  return nodes.flatMap(n => (Array.isArray(n.items) && isShortNode(n) ? n.items : [n]));
+ }
+
+ // Builds one page of Shorts with a cursor for the next page (loose also accepts videos of a minute or less)
+ function shortsPage(req, p, { loose = false, seen = new Set() } = {}) {
+  const known = new Set(seen);
+  const videos = cards(pageNodes(p))
+   .filter(v => (v.type === 'short' || (loose && v.seconds > 0 && v.seconds <= 60)) && !known.has(v.id))
+   .map(v => ({ ...v, type: 'short' }));
+  videos.forEach(v => known.add(v.id));
+  return {
+   videos,
+   next: p.has_continuation ? save(req, async () => shortsPage(req, await p.getContinuation(), { loose, seen: known })) : null
+  };
+ }
+
+ // Asks YouTube for the Shorts it suggests after a given Short
+ async function suggestedShorts(c, id) {
+  try {
+   const loadInfo = c.getShortsVideoInfo || c.getShortsWatchItem;
+   if (typeof loadInfo !== 'function') return [];
+   const info = await loadInfo.call(c, id);
+   return cards(info.watch_next_feed || info.watch_next?.contents || [])
+    .filter(v => v.type === 'short' && v.id !== id)
+    .map(v => ({ ...v, type: 'short' }));
+  } catch {
+   return [];
+  }
  }
 
  function get(route, fn) {
@@ -770,6 +816,36 @@ module.exports = function createWatchRouter(options = {}) {
    fail(410, 'This list expired. Reload it to continue.');
   }
   return e.fn();
+ });
+
+ // Endless Shorts feed: Shorts from the home feed, or a #shorts search when the home feed has too few
+ get('/shorts', async req => {
+  const c = await yt();
+  const home = await c.getHomeFeed().catch(() => null);
+  const page = home ? shortsPage(req, home) : null;
+  if (page && page.videos.length >= 3) return page;
+  return shortsPage(req, await c.search('#shorts', { type: 'video' }), { loose: true });
+ });
+
+ // Searches Shorts only
+ get('/shorts/search', async req => {
+  const q = req.query.q;
+  if (typeof q !== 'string' || !q.trim() || q.length > 160) fail(400, 'Enter 1–160 characters.');
+  return shortsPage(req, await (await yt()).search(q.trim() + ' #shorts', { type: 'video' }), { loose: true });
+ });
+
+ // Shorts to play after a given Short: YouTube's suggestions first, then related Shorts, endless through next
+ get('/shorts/:id/next', async req => {
+  const c = await yt();
+  const id = req.params.id;
+  const suggested = await suggestedShorts(c, id);
+  const details = await c.getBasicInfo(id).catch(() => null);
+  const title = details?.basic_info?.title || 'shorts';
+  const related = shortsPage(req, await c.search(title + ' #shorts', { type: 'video' }), {
+   loose: true,
+   seen: new Set([id, ...suggested.map(v => v.id)])
+  });
+  return { videos: [...suggested, ...related.videos], next: related.next };
  });
 
  router.use((req, res) => res.status(404).json({ error: 'Unknown Watch endpoint.' }));
